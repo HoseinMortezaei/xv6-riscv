@@ -1,4 +1,7 @@
+#include <kernel/pinfo.h>
+
 #define SBRK_ERROR ((char *)-1)
+
 
 struct stat;
 
@@ -26,6 +29,8 @@ int pause(int);
 int uptime(void);
 int sync(void);
 int setsjf(int, int);
+int getprocs(uint64 buf, int max);
+
 
 // ulib.c
 int stat(const char *, struct stat *);

@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct pinfo;
 
 // bio.c
 void            binit(void);
@@ -106,6 +107,8 @@ void            procdump(void);
 #ifdef MLFQ
 void            mlfq_aging(void);
 #endif
+int             getprocss(uint64 uaddr, int max);
+
 // swtch.S
 void            swtch(struct context*, struct context*);
 
