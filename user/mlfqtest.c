@@ -7,7 +7,7 @@ void
 burn_cpu(int target_ticks)
 {
   int start = uptime();
-  volatile uint64 counter = 0;
+  volatile uint64 counter __attribute__((unused)) = 0;
   while (uptime() - start < target_ticks) {
     counter++;
   }
