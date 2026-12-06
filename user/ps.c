@@ -7,7 +7,6 @@ static char *states[] = {"UNUSED",   "USED",    "SLEEPING",
 int
 main(void)
 {
-
   struct pinfo buf[NPROC];
   int n = getprocs((uint64)buf, NPROC);
 
@@ -16,10 +15,10 @@ main(void)
     exit(1);
   }
 
-  printf("PID\tPPID\tSTATE\t\tSIZE\tNAME\n");
+  printf("PID\tPPID\tSTATE\t\tSIZE\tQUEUE\tNAME\n");
   for (int i = 0; i < n; i++) {
-    printf("%d\t%d\t%s\t\t%d\t%s\n", buf[i].pid, buf[i].ppid,
-           states[buf[i].state], (int)buf[i].sz, buf[i].name);
+    printf("%d\t%d\t%s\t\t%d\t%d\t%s\n", buf[i].pid, buf[i].ppid,
+           states[buf[i].state], (int)buf[i].sz, buf[i].queue, buf[i].name);
   }
   exit(0);
 }

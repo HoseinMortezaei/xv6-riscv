@@ -6,18 +6,18 @@ int
 main(void)
 {
   int pids[3];
+  
 
   for(int i = 0; i < 3; i++){
     int pid = fork();
     if(pid == 0){
       if(i == 1) pause(200);
-      else       for(;;) ;
+      else       ;//for(;;) ;
       exit(0);
     }
     pids[i] = pid;
   }
-
-  pause(20);
+  pause(200);
 
   struct pinfo buf[64];
 
@@ -25,8 +25,8 @@ main(void)
   int n = getprocs((uint64)buf, 64);
   printf("returned %d\n", n);
   for(int i = 0; i < n; i++)
-    printf("pid=%d ppid=%d state=%d name=%s\n",
-           buf[i].pid, buf[i].ppid, buf[i].state, buf[i].name);
+    printf("pid=%d ppid=%d state=%d size=%d queue=%d name=%s\n",
+           buf[i].pid, buf[i].ppid, buf[i].state, (int)buf[i].sz, buf[i].queue,buf[i].name);
 
   printf("--- max=2 ---\n");
   n = getprocs((uint64)buf, 2);

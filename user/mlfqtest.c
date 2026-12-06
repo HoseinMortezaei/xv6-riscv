@@ -50,13 +50,27 @@ main(int argc, char *argv[])
   // both age into Queue 2 at roughly the same time with different burst_times.
   printf("\n[Test 2] Testing Queue 2 SJF (burst=2 vs burst=15, conf=95)...\n");
   int blocker = fork();
+  int short_job=-1,long_job=-1;
+  if(blocker != 0){
+    short_job = fork();
+    if(short_job!=0)
+      long_job = fork();
+  }
+
   if (blocker == 0) {
     burn_cpu(850);
     printf("Blocker (pid %d) finished at tick %d\n", getpid(), uptime());
     exit(0);
   }
 
-  int long_job = fork();
+  printf("--- full list (max=64) ---\n");
+  struct pinfo buf[64];
+  int n = getprocs((uint64)buf, 64);
+  printf("returned %d\n", n);
+  for(int i = 0; i < n; i++)
+    printf("pid=%d ppid=%d state=%d queue=%d name=%s\n",
+           buf[i].pid, buf[i].ppid, buf[i].state, buf[i].queue,buf[i].name);
+  
   if (long_job == 0) {
     setsjf(15, 95);
     burn_cpu(30);
@@ -64,7 +78,13 @@ main(int argc, char *argv[])
     exit(0);
   }
 
-  int short_job = fork();
+  printf("--- full list (max=64) ---\n");
+  n = getprocs((uint64)buf, 64);
+  printf("returned %d\n", n);
+  for(int i = 0; i < n; i++)
+    printf("pid=%d ppid=%d state=%d queue=%d name=%s\n",
+           buf[i].pid, buf[i].ppid, buf[i].state, buf[i].queue,buf[i].name);
+
   if (short_job == 0) {
     setsjf(2, 95);
     burn_cpu(30);

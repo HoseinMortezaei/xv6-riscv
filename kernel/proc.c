@@ -899,6 +899,7 @@ getprocss(uint64 uaddr, int max)
     tmp[n].ppid = (p->parent == 0) ? 0 : p->parent->pid;
     tmp[n].state = p->state;
     tmp[n].sz = p->sz;
+    tmp[n].queue = p->queue;
     memmove(tmp[n].name, p->name, sizeof(tmp[n].name));
 
     release(&p->lock);
