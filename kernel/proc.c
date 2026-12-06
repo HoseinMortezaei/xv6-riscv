@@ -19,6 +19,22 @@ struct spinlock pid_lock;
 extern void forkret(void);
 static void freeproc(struct proc *p);
 
+
+static const uint cfs_weights[40] = {
+  88761, 71755, 56483, 46273, 36291,
+  29154, 23254, 18705, 14949, 11916,
+  9548, 7620, 6100, 4904, 3906,
+  3121, 2501, 1991, 1586, 1277,
+  1024, 820, 655, 526, 423,
+  335, 272, 215, 172, 137,
+  110, 87, 70, 56, 45,
+  36, 29, 23, 18, 15
+};
+
+static struct spinlock cfs_lock;
+static uint64 min_vruntime;
+
+
 extern char trampoline[]; // trampoline.S
 
 // helps ensure that wakeups of wait()ing
@@ -57,6 +73,10 @@ procinit(void)
     p->state = UNUSED;
     p->kstack = KSTACK((int)(p - proc));
   }
+  #ifdef CFS
+  initlock(&cfs_lock, "cfs");
+  min_vruntime = 0;
+  #endif
 }
 
 // Must be called with interrupts disabled,
@@ -135,6 +155,15 @@ found:
   p->confidence = 50;           // Default confidence (0-100) for SJF
   #endif
 
+  #ifdef CFS
+  p->nice = 0;
+  p->weight = nice_to_weight(0);
+  p->vruntime = min_vruntime;
+  p->cfs_slice = 2;
+  p->cfs_ticks = 0;
+  p->cfs_runtime_ticks = 0;
+  #endif
+
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -187,6 +216,14 @@ freeproc(struct proc *p)
   p->burst_time = 0;
   p->confidence = 0;
   #endif
+
+  #ifdef CFS
+  p->nice = 0;
+  p->weight = 0;
+  p->vruntime = 0;
+  p->cfs_slice = 0;
+  p->cfs_ticks = 0;
+#endif
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -316,6 +353,18 @@ kfork(void)
   pid = np->pid;
 
   release(&np->lock);
+
+  #ifdef CFS
+  acquire(&cfs_lock);
+  acquire(&np->lock);
+  np->nice = p->nice;
+  np->weight = nice_to_weight(np->nice);
+  np->vruntime = min_vruntime;
+  np->cfs_ticks = 0;
+  np->cfs_slice = 2;
+  release(&np->lock);
+  release(&cfs_lock);
+  #endif
 
   acquire(&wait_lock);
   np->parent = p;
@@ -455,6 +504,100 @@ lcg_rand(void)
 }
 #endif
 
+
+#ifdef CFS
+static struct proc *
+cfs_pick(void)
+{
+  struct proc *p;
+  struct proc *chosen = 0;
+  uint64 best_vruntime = ~(uint64)0;
+  int best_pid = 0x7fffffff;
+  uint total_weight = 0;
+
+  acquire(&cfs_lock);
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+
+    if (p->state == RUNNABLE) {
+      total_weight += p->weight;
+
+      if (chosen == 0 ||
+          p->vruntime < best_vruntime ||
+          (p->vruntime == best_vruntime && p->pid < best_pid)) {
+        chosen = p;
+        best_vruntime = p->vruntime;
+        best_pid = p->pid;
+      }
+    }
+
+    release(&p->lock);
+  }
+
+  if (chosen != 0) {
+    acquire(&chosen->lock);
+
+    if (chosen->state == RUNNABLE) {
+      chosen->state = RUNNING;
+      chosen->cfs_ticks = 0;
+
+      uint slice = 2;
+      if (total_weight > 0)
+        slice = (12 * chosen->weight) / total_weight;
+
+      if (slice < 2)
+        slice = 2;
+
+      chosen->cfs_slice = slice;
+
+      if (chosen->vruntime > min_vruntime)
+        min_vruntime = chosen->vruntime;
+
+      release(&cfs_lock);
+      return chosen; // chosen->lock همچنان گرفته شده است
+    }
+
+    release(&chosen->lock);
+  }
+
+  release(&cfs_lock);
+  return 0;
+}
+#endif
+
+#ifdef CFS
+void
+cfs_tick(void)
+{
+  struct proc *p = myproc();
+
+  if (p == 0)
+    return;
+
+  int should_yield = 0;
+
+  acquire(&p->lock);
+
+  if (p->state == RUNNING && p->weight > 0) {
+    p->vruntime += (1024ULL * 1000) / p->weight;
+    p->cfs_ticks++;
+    p->cfs_runtime_ticks++;
+
+    if (p->cfs_ticks >= p->cfs_slice)
+      should_yield = 1;
+  }
+
+  release(&p->lock);
+
+  if (should_yield)
+    yield();
+}
+#endif
+
+
+
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -465,7 +608,7 @@ lcg_rand(void)
 void
 scheduler(void)
 {
-  struct proc *p;
+
   struct cpu *c = mycpu();
 
   c->proc = 0;
@@ -482,6 +625,7 @@ scheduler(void)
 
     // Logic for MLFQ
     #ifdef MLFQ
+    struct proc *p;
     static int rr_index = 0;
     struct proc *chosen = 0;
 
@@ -574,6 +718,20 @@ scheduler(void)
       release(&chosen->lock);
     }
 
+    #elif defined(CFS)
+    struct proc *chosen = cfs_pick();
+
+    if (chosen != 0) {
+      c->proc = chosen;
+      swtch(&c->context, &chosen->context);
+      c->proc = 0;
+      found = 1;
+
+      // بعد از برگشت از swtch، قفل chosen->lock
+      // همچنان در اختیار scheduler است.
+      release(&chosen->lock);
+    }
+
     #else
 
     for (p = proc; p < &proc[NPROC]; p++) {
@@ -645,6 +803,9 @@ yield(void)
   p->wait_ticks = 0;
   p->quantum_ticks = 0;
   p->queue_enter_tick = ticks;
+  #endif
+  #ifdef CFS
+  p->cfs_ticks = 0;
   #endif
   
   sched();
@@ -736,6 +897,10 @@ wakeup(void *chan)
         p->wait_ticks = 0;
         p->quantum_ticks = 0;
         p->queue_enter_tick = ticks;
+        #endif
+        #ifdef CFS
+        if (p->vruntime < min_vruntime)
+          p->vruntime = min_vruntime;
         #endif
       }
     }
@@ -847,6 +1012,10 @@ procdump(void)
     else
       state = "???";
     printk("%d %s %s", p->pid, state, p->name);
+    #ifdef CFS
+    printk(" nice=%d weight=%d vruntime=%ld",
+          p->nice, p->weight, p->vruntime);
+    #endif
     printk("\n");
   }
 }
@@ -913,3 +1082,57 @@ getprocss(uint64 uaddr, int max)
 
   return n;
 }
+
+
+uint
+nice_to_weight(int nice)
+{
+  if (nice < -20 || nice > 19)
+    return 0;
+
+  return cfs_weights[nice + 20];
+}
+
+
+#ifdef CFS
+int
+setnice(int pid, int nice)
+{
+  struct proc *p;
+
+  if (nice < -20 || nice > 19)
+    return -1;
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+
+    if (p->pid == pid && p->state != UNUSED &&
+        p->state != ZOMBIE) {
+      p->nice = nice;
+      p->weight = nice_to_weight(nice);
+      release(&p->lock);
+      return 0;
+    }
+
+    release(&p->lock);
+  }
+
+  return -1;
+}
+#endif
+
+
+#ifdef CFS
+uint64
+getcputicks(void)
+{
+  struct proc *p = myproc();
+  uint64 ticks;
+
+  acquire(&p->lock);
+  ticks = p->cfs_runtime_ticks;
+  release(&p->lock);
+
+  return ticks;
+}
+#endif

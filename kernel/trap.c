@@ -96,6 +96,8 @@ usertrap(void)
     if (should_yield) {
       yield();
     }
+    #elif defined(CFS)
+    cfs_tick();
     #else
     yield();
     #endif
@@ -185,6 +187,8 @@ kerneltrap()
       if (should_yield) {
         yield();
       }
+    #elif defined(CFS)
+    cfs_tick();
     #else
       yield();
     #endif

@@ -98,6 +98,14 @@ struct proc {
   int quantum_ticks;           // Ticks used in current quantum slice
   int burst_time;              // Estimated burst time for Queue 2 SJF (default 2)
   int confidence;              // Confidence 0-100 for Queue 2 SJF (default 50)
+
+  // CFS scheduling fields
+  int nice;
+  uint weight;
+  uint64 vruntime;
+  uint cfs_slice;
+  uint cfs_ticks;
+  uint cfs_runtime_ticks;
   
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process

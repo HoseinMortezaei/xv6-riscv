@@ -108,6 +108,12 @@ void            procdump(void);
 void            mlfq_aging(void);
 #endif
 int             getprocss(uint64 uaddr, int max);
+#ifdef CFS
+uint nice_to_weight(int nice);
+int setnice(int pid, int nice);
+void cfs_tick(void);
+uint64 getcputicks(void);
+#endif
 
 // swtch.S
 void            swtch(struct context*, struct context*);
