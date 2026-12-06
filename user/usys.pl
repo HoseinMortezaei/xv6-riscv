@@ -45,3 +45,5 @@ entry("uptime");
 entry("sync");
 entry("setsjf");
 entry("getprocs");
+entry("setnice");
+entry("getcputicks");

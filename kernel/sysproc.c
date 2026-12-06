@@ -144,3 +144,29 @@ sys_getprocs(void)
 
   return getprocss(uaddr, max);
 }
+
+uint64
+sys_setnice(void)
+{
+#ifdef CFS
+  int pid, nice;
+
+  argint(0, &pid);
+  argint(1, &nice);
+
+  return setnice(pid, nice);
+#else
+  return -1;
+#endif
+}
+
+
+uint64
+sys_getcputicks(void)
+{
+#ifdef CFS
+  return getcputicks();
+#else
+  return -1;
+#endif
+}

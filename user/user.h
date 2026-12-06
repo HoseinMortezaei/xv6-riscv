@@ -30,7 +30,8 @@ int uptime(void);
 int sync(void);
 int setsjf(int, int);
 int getprocs(uint64 buf, int max);
-
+int setnice(int pid, int nice);
+int getcputicks(void);
 
 // ulib.c
 int stat(const char *, struct stat *);

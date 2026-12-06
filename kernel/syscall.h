@@ -23,3 +23,5 @@
 #define SYS_sync   22
 #define SYS_setsjf 23
 #define SYS_getprocs 24
+#define SYS_setnice 25
+#define SYS_getcputicks 26
