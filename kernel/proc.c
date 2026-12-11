@@ -626,10 +626,11 @@ scheduler(void)
     intr_off();
 
     int found = 0;
-    struct proc *p;
+    
 
     // Logic for MLFQ
     #ifdef MLFQ
+    struct proc *p;
     
     static int rr_index = 0;
     struct proc *chosen = 0;
@@ -738,6 +739,7 @@ scheduler(void)
     }
 
     #else
+    struct proc *p;
 
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
