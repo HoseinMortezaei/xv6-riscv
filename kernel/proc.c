@@ -20,6 +20,8 @@ extern void forkret(void);
 static void freeproc(struct proc *p);
 
 
+#ifdef CFS
+
 static const uint cfs_weights[40] = {
   88761, 71755, 56483, 46273, 36291,
   29154, 23254, 18705, 14949, 11916,
@@ -33,6 +35,8 @@ static const uint cfs_weights[40] = {
 
 static struct spinlock cfs_lock;
 static uint64 min_vruntime;
+
+#endif
 
 
 extern char trampoline[]; // trampoline.S
@@ -622,10 +626,11 @@ scheduler(void)
     intr_off();
 
     int found = 0;
+    struct proc *p;
 
     // Logic for MLFQ
     #ifdef MLFQ
-    struct proc *p;
+    
     static int rr_index = 0;
     struct proc *chosen = 0;
 
@@ -1089,8 +1094,11 @@ nice_to_weight(int nice)
 {
   if (nice < -20 || nice > 19)
     return 0;
-
-  return cfs_weights[nice + 20];
+  #ifdef CFS
+    return cfs_weights[nice + 20]; 
+  #else
+    return -1;
+  #endif
 }
 
 
